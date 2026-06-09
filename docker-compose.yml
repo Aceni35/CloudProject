@@ -1,0 +1,75 @@
+# Run the whole stack in containers — mirrors how it runs on an EC2 host.
+# LocalStack stands in for real S3 so you can develop with no AWS account.
+#
+#   docker compose up --build
+#   → frontend  http://localhost:8081
+#   → backend   http://localhost:8080/api/health
+#
+# NOTE: the thumbnail Lambda is NOT run here (it executes on real AWS). The app
+# works fine without it — the gallery just uses the original image for previews.
+
+services:
+  localstack:
+    image: localstack/localstack:3
+    ports:
+      - '4566:4566'
+    environment:
+      - SERVICES=s3
+      - DEBUG=0
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:4566/_localstack/health']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # One-shot: create the bucket inside LocalStack, then exit.
+  createbucket:
+    image: amazon/aws-cli
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=us-east-1
+    entrypoint: ['/bin/sh', '-c']
+    # Single-element list so the whole script reaches `sh -c` intact (a scalar
+    # string gets word-split by compose, leaving sh -c with just "aws").
+    command:
+      - 'aws --endpoint-url=http://localstack:4566 s3 mb s3://cloud-project-media || true'
+
+  mongo:
+    image: mongo:7
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo-data:/data/db
+
+  backend:
+    build: ./backend
+    ports:
+      - '8080:8080'
+    environment:
+      - PORT=8080
+      - AWS_REGION=us-east-1
+      - S3_BUCKET=cloud-project-media
+      - S3_ENDPOINT=http://localstack:4566
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - MONGO_URI=mongodb://mongo:27017/cloudstudio
+      - JWT_SECRET=local-dev-secret-change-me
+    depends_on:
+      localstack:
+        condition: service_healthy
+      mongo:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    ports:
+      - '8081:80'
+    depends_on:
+      - backend
+
+volumes:
+  mongo-data:

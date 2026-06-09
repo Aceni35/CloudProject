@@ -1,0 +1,45 @@
+# Production compose — runs on the EC2 instance, pulling app images from ECR.
+# No AWS credentials here: the EC2 instance IAM role supplies them, and the
+# absence of S3_ENDPOINT means the SDK talks to real Amazon S3.
+#
+# Provide these via an .env file in the same directory:
+#   ECR_REGISTRY=<account>.dkr.ecr.<region>.amazonaws.com
+#   AWS_REGION=us-east-1
+#   S3_BUCKET=cloud-project-media-<your-suffix>
+#   JWT_SECRET=<a long random string>
+#   MONGO_URI=mongodb://mongo:27017/cloudstudio   # uses the bundled container
+#       (or your MongoDB Atlas SRV string, e.g. mongodb+srv://user:pass@cluster/db)
+
+services:
+  # MongoDB running on the EC2 host. Swap for MongoDB Atlas by removing this
+  # service and pointing MONGO_URI at your Atlas cluster.
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+
+  backend:
+    image: ${ECR_REGISTRY}/cloud-image-backend:latest
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - AWS_REGION=${AWS_REGION}
+      - S3_BUCKET=${S3_BUCKET}
+      - MONGO_URI=${MONGO_URI}
+      - JWT_SECRET=${JWT_SECRET}
+    expose:
+      - '8080'
+    depends_on:
+      - mongo
+
+  frontend:
+    image: ${ECR_REGISTRY}/cloud-image-frontend:latest
+    restart: unless-stopped
+    ports:
+      - '80:80'
+    depends_on:
+      - backend
+
+volumes:
+  mongo-data:

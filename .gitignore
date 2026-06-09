@@ -1,0 +1,37 @@
+# ---- dependencies ----
+node_modules/
+**/node_modules/
+
+# ---- build output ----
+frontend/dist/
+lambda/dist/
+lambda/function.zip
+dist/
+*.zip
+
+# ---- env / secrets (NEVER commit real secrets) ----
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.crt
+credentials
+aws-credentials*
+
+# ---- local tooling / editor ----
+.claude/
+.vscode/
+.idea/
+*.swp
+
+# ---- logs / OS ----
+*.log
+npm-debug.log*
+.DS_Store
+
+# ---- localstack volume (if mounted) ----
+.localstack/
+volume/
